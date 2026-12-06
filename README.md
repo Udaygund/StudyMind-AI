@@ -4,6 +4,11 @@ AI-powered study assistant using **OpenRouter** (any LLM), a **RAG pipeline**, *
 
 Upload a PDF or paste notes and StudyMind turns them into summaries, mind maps, flashcards, quizzes and a personal AI tutor that answers from *your* material.
 
+### 🚀 Live demo: **[studymindai.apps.constructr.dev](https://studymindai.apps.constructr.dev/)**
+
+> The live app is a newer build of StudyMind (Next.js, deployed on Cloudflare via Orbital).
+> This repository holds the original Express + MongoDB + Firebase version described below.
+
 ---
 
 ## ✨ Features
