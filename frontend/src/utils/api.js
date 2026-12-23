@@ -3,7 +3,10 @@ import { auth } from '../firebase';
 
 const API = (process.env.REACT_APP_API_URL || '').replace(/\/$/, '');
 
-const client = axios.create({ baseURL: `${API}/api`, timeout: 120000 });
+// Lets the server count study days in the student's own time zone.
+const TIME_ZONE = { 'X-Timezone': Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' };
+
+const client = axios.create({ baseURL: `${API}/api`, timeout: 120000, headers: TIME_ZONE });
 
 client.interceptors.request.use(async (config) => {
   const user = auth?.currentUser;
@@ -47,6 +50,7 @@ export const suggestQuestions  = (noteId) => client.post('/chat/suggest', { note
 // ── Generate ──
 export const generateFlashcards = (noteId, count = 10, difficulty = 'medium') =>
   client.post('/generate/flashcards', { noteId, count, difficulty });
+export const getStudyOutputs = (noteId) => client.get(`/generate/outputs/${noteId}`);
 export const getFlashcards = (noteId) => client.get(`/generate/flashcards/${noteId}`);
 export const toggleFlashcardLearned = (noteId, cardIndex, learned) =>
   client.patch(`/generate/flashcards/${noteId}/learned`, { cardIndex, learned });
@@ -72,7 +76,7 @@ export const streamSSE = async (path, body, { onChunk, signal } = {}) => {
   try {
     res = await fetch(`${API}/api${path}`, {
       method:  'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...TIME_ZONE },
       body:    JSON.stringify(body),
       signal,
     });

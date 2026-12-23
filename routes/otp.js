@@ -76,23 +76,23 @@ router.post('/verify', verifyLimiter, async (req, res, next) => {
     const code  = String(req.body.code || '').replace(/\D/g, '');
     if (!EMAIL_RE.test(email) || code.length !== 6) throw new HttpError(400, 'Enter the 6-digit code');
 
-    const record = await OtpCode.findOne({ email });
-    if (!record || record.expiresAt.getTime() < Date.now()) {
-      throw new HttpError(400, 'That code has expired or was already used — request a new one');
-    }
-    if (record.attempts >= MAX_ATTEMPTS) {
-      await OtpCode.deleteOne({ email });
-      throw new HttpError(429, 'Too many wrong attempts — request a new code');
-    }
+    // Spend an attempt before checking the code, in one atomic step, so parallel
+    // guesses can't slip past MAX_ATTEMPTS.
+    const record = await OtpCode.findOneAndUpdate(
+      { email, expiresAt: { $gt: new Date() }, attempts: { $lt: MAX_ATTEMPTS } },
+      { $inc: { attempts: 1 } },
+      { new: true }
+    );
+    if (!record) throw new HttpError(400, 'That code is no longer valid — request a new one');
 
     const ok = crypto.timingSafeEqual(Buffer.from(record.codeHash, 'hex'), Buffer.from(hash(email, code), 'hex'));
     if (!ok) {
-      record.attempts += 1;
-      await record.save();
       const left = MAX_ATTEMPTS - record.attempts;
       throw new HttpError(400, left > 0 ? `Incorrect code — ${left} attempt${left === 1 ? '' : 's'} left` : 'Too many wrong attempts — request a new code');
     }
-    await OtpCode.deleteOne({ email });
+    // Only the request that deletes the code may use it.
+    const { deletedCount } = await OtpCode.deleteOne({ _id: record._id, codeHash: record.codeHash });
+    if (!deletedCount) throw new HttpError(400, 'That code is no longer valid — request a new one');
 
     const firebase = initFirebase();
     if (!firebase) throw new HttpError(503, 'Auth service not configured');

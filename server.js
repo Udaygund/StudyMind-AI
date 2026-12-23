@@ -36,7 +36,7 @@ app.use(cors({
   },
   credentials:    true,
   methods:        ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Timezone'],
 }));
 
 // ── Rate limiting ────────────────────────────────────
@@ -102,7 +102,7 @@ app.use((err, req, res, next) => {
   if (status >= 500) console.error('Server error:', err);
   if (res.headersSent) return res.end();
   res.status(status).json({
-    message: status >= 500 && process.env.NODE_ENV === 'production' ? 'Internal server error' : message,
+    message: status >= 500 && !err.expose && process.env.NODE_ENV === 'production' ? 'Internal server error' : message,
     ...(process.env.NODE_ENV === 'development' && status >= 500 && { stack: err.stack }),
   });
 });

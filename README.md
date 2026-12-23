@@ -17,7 +17,7 @@ Upload a PDF or paste notes and StudyMind turns them into summaries, mind maps, 
 |---|---|
 | 📊 **Overview dashboard** | Study streak, 14-day activity heatmap, flashcard mastery ring, quiz average, recent notes & quizzes |
 | 📄 **Upload** | Drag & drop PDF / TXT / Markdown (up to 15 MB) with upload progress, or paste text |
-| ✨ **Study tools** (live-streamed Markdown) | Summary · Key concepts · Explain simply (ELI5) · Mind map · 5-day study plan · Memory hooks / mnemonics — with copy, download `.md`, read-aloud and regenerate |
+| ✨ **Study tools** (live-streamed Markdown) | Summary · Key concepts · Explain simply (ELI5) · Mind map · 5-day study plan · Memory hooks / mnemonics — with copy, download `.md`, read-aloud and regenerate; saved with the note |
 | 💬 **Chat with your notes** | RAG-grounded answers, persistent chat history per note, AI-suggested starter questions, stop generation, copy & ask-again |
 | 🃏 **Flashcards** | Choose count & difficulty, 3D flip cards, shuffle, "unlearned only" filter, progress tracking, keyboard shortcuts, **export to Anki** |
 | ❓ **Quizzes** | Choose count & difficulty, timer, keyboard answering (1–4), instant explanations, full review screen, saved score history, confetti 🎉 |
@@ -91,6 +91,7 @@ Create a free cluster at [mongodb.com/atlas](https://www.mongodb.com/atlas), add
 1. Create a key at [openrouter.ai/keys](https://openrouter.ai/keys)
 2. Set `OPENROUTER_API_KEY` in `.env`
 3. Optionally pick any model from [openrouter.ai/models](https://openrouter.ai/models) via `OPENROUTER_MODEL` (default: `anthropic/claude-haiku-5.5`)
+4. Add credits at [openrouter.ai/settings/credits](https://openrouter.ai/settings/credits), or choose a model whose id ends in `:free` (rate-limited). Without either, every AI feature fails with "out of credits"
 
 ### 4. Email sign-in codes (optional in development)
 Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` in `.env` to email real codes
@@ -103,6 +104,7 @@ Without SMTP, **development** mode prints each code to the server console instea
 cp .env.example .env   # fill in all values
 npm install
 npm run dev            # http://localhost:5000  (check /health)
+npm test               # unit tests (no database or API key needed)
 ```
 
 ### Frontend
@@ -133,6 +135,7 @@ All `/api` routes except `/health` require `Authorization: Bearer <Firebase ID t
 | PATCH | `/api/notes/:id` | Rename `{ title }` |
 | DELETE | `/api/notes/:id` | Delete note + its chats, flashcards, quiz attempts |
 | POST | `/api/generate/stream/:mode` | **SSE** — `summary`, `concepts`, `eli5`, `mindmap`, `studyplan`, `mnemonics` |
+| GET | `/api/generate/outputs/:noteId` | Study material generated earlier for a note |
 | POST | `/api/generate/summary` · `/concepts` | **SSE** — legacy aliases |
 | POST | `/api/generate/flashcards` | Generate deck `{ noteId, count (3-30), difficulty }` |
 | GET | `/api/generate/flashcards/:noteId` | Saved deck (empty list if none) |
@@ -156,7 +159,7 @@ All `/api` routes except `/health` require `Authorization: Bearer <Firebase ID t
 |-------|-----------|
 | Frontend | React 18, React Router v6, Axios, react-markdown + GFM |
 | Auth | Firebase Authentication (Google OAuth) |
-| Backend | Node.js 18+, Express |
+| Backend | Node.js 20+, Express |
 | AI | OpenRouter (OpenAI-compatible API — any model) |
 | RAG | Chunking with sentence-aware boundaries + TF-IDF retrieval |
 | Streaming | Server-Sent Events (SSE) with client-disconnect abort |

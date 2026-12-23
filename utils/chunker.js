@@ -12,7 +12,8 @@ const STOPWORDS = new Set((
 const tokenize = (text) =>
   String(text || '')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    // \p{M} keeps combining marks, e.g. the vowel signs inside Hindi words.
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .split(/\s+/)
     .filter(t => t && t.length > 1 && !STOPWORDS.has(t));
 
@@ -42,6 +43,10 @@ const chunkText = (text) => {
   return chunks.filter(Boolean);
 };
 
+/** `k` evenly spaced indexes, from the first item to the last. */
+const spread = (length, k) =>
+  Array.from({ length: k }, (_, i) => (k === 1 ? 0 : Math.round((i * (length - 1)) / (k - 1))));
+
 /**
  * Pick `k` chunks spread evenly across the document — used for whole-note
  * tasks (summaries, quizzes) so long notes aren't summarised from page 1 only.
@@ -49,10 +54,7 @@ const chunkText = (text) => {
 const sampleChunks = (chunks, k = 8) => {
   const list = Array.isArray(chunks) ? chunks : [];
   if (list.length <= k) return list.join('\n\n---\n\n');
-  const step = list.length / k;
-  const picked = [];
-  for (let i = 0; i < k; i++) picked.push(list[Math.floor(i * step)]);
-  return picked.join('\n\n---\n\n');
+  return spread(list.length, k).map(i => list[i]).join('\n\n---\n\n');
 };
 
 /**
@@ -61,40 +63,37 @@ const sampleChunks = (chunks, k = 8) => {
  */
 const retrieveRelevantChunks = (chunks, query, topK = 4) => {
   const list = Array.isArray(chunks) ? chunks : [];
-  if (!list.length) return '';
+  // Short notes fit whole, so nothing is lost when the wording differs.
+  if (list.length <= topK) return list.join('\n\n---\n\n');
 
   const queryTokens = [...new Set(tokenize(query))];
   if (!queryTokens.length) return sampleChunks(list, topK);
 
   const tokenized = list.map(tokenize);
-  const df = {};
-  for (const q of queryTokens) {
-    df[q] = tokenized.reduce((n, toks) => n + (toks.includes(q) ? 1 : 0), 0);
-  }
+  // Maps, not objects: a note about a "constructor" must not hit Object.prototype.
+  const df = new Map();
+  for (const toks of tokenized) for (const t of new Set(toks)) df.set(t, (df.get(t) || 0) + 1);
 
   const ranked = tokenized
     .map((toks, index) => {
-      const counts = {};
-      for (const t of toks) counts[t] = (counts[t] || 0) + 1;
+      const counts = new Map();
+      for (const t of toks) counts.set(t, (counts.get(t) || 0) + 1);
       let score = 0;
       for (const q of queryTokens) {
-        if (!counts[q]) continue;
-        const idf = Math.log(1 + list.length / (df[q] || 1));
-        score += (1 + Math.log(counts[q])) * idf;
+        if (!counts.has(q)) continue;
+        const idf = Math.log(1 + list.length / df.get(q));
+        score += (1 + Math.log(counts.get(q))) * idf;
       }
-      return { index, chunk: list[index], score };
+      return { index, score };
     })
     .sort((a, b) => b.score - a.score);
 
-  // If nothing matched, fall back to a spread sample instead of chunk 0..k.
-  if (ranked[0].score === 0) return sampleChunks(list, topK);
+  // Best matches first, then evenly spaced chunks in the leftover room: broad
+  // questions ("summarize the main idea") often share few words with the notes.
+  const matches = ranked.filter(r => r.score > 0).slice(0, topK).map(r => r.index);
+  const picked  = new Set([...matches, ...spread(list.length, topK - matches.length)]);
 
-  return ranked
-    .slice(0, topK)
-    .filter(r => r.score > 0)
-    .sort((a, b) => a.index - b.index)
-    .map(r => r.chunk)
-    .join('\n\n---\n\n');
+  return [...picked].sort((a, b) => a - b).map(i => list[i]).join('\n\n---\n\n');
 };
 
 module.exports = { chunkText, retrieveRelevantChunks, sampleChunks, tokenize };

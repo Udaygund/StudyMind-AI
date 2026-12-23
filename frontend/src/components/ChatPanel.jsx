@@ -140,7 +140,8 @@ export default function ChatPanel({ note, active }) {
         setStreaming(false);
         abortRef.current = null;
       }
-      setSessions((prev) => {
+      // The server only stores a question once it has an answer.
+      if (answer) setSessions((prev) => {
         const title = prev.find((s) => s.sessionId === sid)?.title || (msg.length > 60 ? `${msg.slice(0, 57)}…` : msg);
         return [{ sessionId: sid, title, updatedAt: new Date().toISOString(), messageCount: 1 }, ...prev.filter((s) => s.sessionId !== sid)];
       });

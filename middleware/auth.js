@@ -1,5 +1,15 @@
 const { initFirebase } = require('../config/firebase');
 
+/** The browser's IANA time zone, or UTC if missing or not a real zone. */
+const parseTimeZone = (timeZone) => {
+  if (!timeZone) return 'UTC';
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+};
+
 const protect = async (req, res, next) => {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
@@ -18,6 +28,7 @@ const protect = async (req, res, next) => {
       email:       decoded.email || '',
       displayName: decoded.name || '',
       photoURL:    decoded.picture || '',
+      timeZone:    parseTimeZone(req.headers['x-timezone']),
     };
   } catch (err) {
     const expired = err?.code === 'auth/id-token-expired';

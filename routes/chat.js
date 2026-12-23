@@ -12,6 +12,7 @@ const { recordActivity } = require('../utils/activity');
 
 const router = express.Router();
 const MAX_MESSAGE_LEN = 4000;
+const CONTEXT_CHUNKS  = 30; // about 24,000 characters of notes per question
 
 const SYSTEM_PROMPT = `You are StudyMind, a friendly and precise study tutor.
 Answer the student's question using ONLY the provided notes. If the notes don't cover it, say so clearly
@@ -58,7 +59,7 @@ router.post('/message', protect, async (req, res) => {
     // Include the previous question in the retrieval query so follow-ups
     // like "explain that more" still find the right chunks.
     const lastUser = [...session.messages].reverse().find(m => m.role === 'user');
-    const context  = retrieveRelevantChunks(note.chunks, `${message} ${lastUser?.content || ''}`, 5);
+    const context  = retrieveRelevantChunks(note.chunks, `${message} ${lastUser?.content || ''}`, CONTEXT_CHUNKS);
 
     const history = session.messages.slice(-8).map(m => ({ role: m.role, content: m.content }));
     const messages = [
@@ -70,21 +71,20 @@ router.post('/message', protect, async (req, res) => {
     if (!session.messages.length) {
       session.title = message.length > 60 ? `${message.slice(0, 57)}…` : message;
     }
-    session.messages.push({ role: 'user', content: message });
-    await session.save();
 
     const controller = openSSE(req, res);
     let full = '';
     try {
-      full = await generateTextStream(messages, (text) => sendSSE(res, { text }), { signal: controller.signal });
+      await generateTextStream(messages, (text) => { full += text; sendSSE(res, { text }); }, { signal: controller.signal });
     } finally {
       // Persist whatever we got — even a partial answer if the user hit Stop.
+      // Question and answer go in together, so a failure leaves no orphan question.
       if (full.trim()) {
-        session.messages.push({ role: 'assistant', content: full });
+        session.messages.push({ role: 'user', content: message }, { role: 'assistant', content: full });
         await session.save().catch(e => console.error('Session save failed:', e.message));
       }
     }
-    recordActivity(req.user.uid);
+    recordActivity(req.user);
     endSSE(res);
   } catch (err) {
     if (err.name !== 'AbortError') console.error('Chat error:', err.message);
@@ -104,7 +104,7 @@ Return JSON: {"questions": [string, string, string, string]}
 
 Notes:
 ${retrieveRelevantChunks(note.chunks, '', 6)}`;
-    const questions = (await generateJSONArray(prompt, { maxTokens: 400 }))
+    const questions = (await generateJSONArray(prompt, { maxTokens: 2000 }))
       .filter(q => typeof q === 'string' && q.trim())
       .slice(0, 4);
     return res.status(200).json({ questions });
