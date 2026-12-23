@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema(
     email:        { type: String, default: '' },
     displayName:  { type: String, default: '' },
     photoURL:     { type: String, default: '' },
-    // Days (YYYY-MM-DD, UTC) on which the user studied — powers the streak.
+    // Days (YYYY-MM-DD, in the student's time zone) on which the user studied — powers the streak.
     activityDays: { type: [String], default: [] },
   },
   { timestamps: true }

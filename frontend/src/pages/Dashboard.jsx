@@ -132,6 +132,15 @@ export default function Dashboard() {
     setOutputs((o) => ({ ...o, [noteId]: { ...(o[noteId] || {}), [mode]: text } }));
   }, []);
 
+  // Fill in material saved earlier; anything generated in this session wins.
+  const restoreOutputs = useCallback((noteId, saved) => {
+    setOutputs((o) => {
+      // Skip empty entries: a generation that has no text yet must not hide the saved version.
+      const current = Object.entries(o[noteId] || {}).filter(([, text]) => text);
+      return { ...o, [noteId]: { ...saved, ...Object.fromEntries(current) } };
+    });
+  }, []);
+
   const current = VIEWS.find((v) => v.id === view);
 
   const renderView = (id) => {
@@ -150,7 +159,7 @@ export default function Dashboard() {
     switch (id) {
       case 'overview':   return <Overview refreshKey={statsKey} notes={notes} loading={notesLoading} user={user} onOpen={selectNote} onNavigate={setView} />;
       case 'upload':     return <UploadZone onNoteCreated={onNoteCreated} />;
-      case 'study':      return <Generator key={key} note={activeNote} outputs={outputs[key] || {}} setOutput={setOutput} onNavigate={setView} />;
+      case 'study':      return <Generator key={key} note={activeNote} outputs={outputs[key] || {}} setOutput={setOutput} restoreOutputs={restoreOutputs} onNavigate={setView} />;
       case 'chat':       return <ChatPanel key={key} note={activeNote} active={view === 'chat'} />;
       case 'flashcards': return <Flashcards key={key} note={activeNote} active={view === 'flashcards'} />;
       case 'quiz':       return <MCQQuiz key={key} note={activeNote} active={view === 'quiz'} />;

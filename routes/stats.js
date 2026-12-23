@@ -5,17 +5,18 @@ const Flashcard   = require('../models/Flashcard');
 const QuizAttempt = require('../models/QuizAttempt');
 const Session     = require('../models/Session');
 const User        = require('../models/User');
-const { computeStreak } = require('../utils/activity');
+const { computeStreak, lastDays } = require('../utils/activity');
 
 const router = express.Router();
 
 router.get('/', protect, async (req, res, next) => {
   try {
-    const uid = req.user.uid;
-    const [notes, decks, attempts, chats, user] = await Promise.all([
+    const { uid, timeZone } = req.user;
+    const [notes, decks, attempts, quizzesTaken, chats, user] = await Promise.all([
       Note.countDocuments({ userId: uid }),
       Flashcard.find({ userId: uid }).select('cards.learned').lean(),
       QuizAttempt.find({ userId: uid }).sort({ createdAt: -1 }).limit(50).lean(),
+      QuizAttempt.countDocuments({ userId: uid }),
       Session.countDocuments({ userId: uid, 'messages.0': { $exists: true } }),
       User.findOne({ uid }).select('activityDays').lean(),
     ]);
@@ -27,22 +28,16 @@ router.get('/', protect, async (req, res, next) => {
       : null;
 
     const days = user?.activityDays || [];
-    const last14 = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date();
-      d.setUTCDate(d.getUTCDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      last14.push({ date: key, active: days.includes(key) });
-    }
+    const last14 = lastDays(14, timeZone).map(date => ({ date, active: days.includes(date) }));
 
     return res.status(200).json({
       notes,
       chats,
       totalCards,
       learnedCards,
-      quizzesTaken: attempts.length,
+      quizzesTaken,
       avgQuiz,
-      streak: computeStreak(days),
+      streak: computeStreak(days, timeZone),
       activity: last14,
       recentQuizzes: attempts.slice(0, 10).map(a => ({
         noteId: a.noteId, score: a.score, total: a.total, difficulty: a.difficulty, createdAt: a.createdAt,

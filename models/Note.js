@@ -7,6 +7,8 @@ const noteSchema = new mongoose.Schema(
     source:  { type: String, default: 'text' },
     chunks:  { type: [String], default: [] },
     rawText: { type: String, default: '' },
+    // Latest generated study material, keyed by mode (summary, mindmap, …).
+    outputs: { type: Map, of: String },
   },
   { timestamps: true }
 );

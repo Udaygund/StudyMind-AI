@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import Icon from './ui/Icon';
 import Markdown from './ui/Markdown';
-import { streamSSE } from '../utils/api';
+import { getStudyOutputs, streamSSE } from '../utils/api';
 import { copyText, downloadFile, slugify, plainText } from '../utils/helpers';
 
 export const MODES = [
@@ -14,7 +14,7 @@ export const MODES = [
   { id: 'mnemonics', label: 'Memory hooks', desc: 'Mnemonics for the hard-to-remember',   icon: 'zap',       color: 'amber' },
 ];
 
-export default function Generator({ note, outputs, setOutput, onNavigate }) {
+export default function Generator({ note, outputs, setOutput, restoreOutputs, onNavigate }) {
   const [mode, setMode]       = useState(() => MODES.find((m) => outputs[m.id])?.id || null);
   const [loading, setLoading] = useState(null);
   const [speaking, setSpeak]  = useState(false);
@@ -25,6 +25,19 @@ export default function Generator({ note, outputs, setOutput, onNavigate }) {
     window.speechSynthesis?.cancel();
   }, []);
 
+  // Bring back material generated in earlier visits.
+  useEffect(() => {
+    let alive = true;
+    getStudyOutputs(note._id)
+      .then(({ data }) => {
+        if (!alive) return;
+        restoreOutputs(note._id, data.outputs);
+        setMode((m) => m || MODES.find((x) => data.outputs[x.id])?.id || null);
+      })
+      .catch(() => { /* non-critical: it can be generated again */ });
+    return () => { alive = false; };
+  }, [note._id, restoreOutputs]);
+
   const run = async (id) => {
     abortRef.current?.abort();
     window.speechSynthesis?.cancel();
@@ -34,6 +47,7 @@ export default function Generator({ note, outputs, setOutput, onNavigate }) {
     setMode(id);
     setLoading(id);
     let text = '';
+    const previous = outputs[id];
     setOutput(note._id, id, '');
     try {
       await streamSSE(`/generate/stream/${id}`, { noteId: note._id }, {
@@ -41,6 +55,7 @@ export default function Generator({ note, outputs, setOutput, onNavigate }) {
         onChunk: (chunk) => { text += chunk; setOutput(note._id, id, text); },
       });
     } catch (err) {
+      if (!text && previous) setOutput(note._id, id, previous); // don't lose the old version
       if (err.name !== 'AbortError') toast.error(err.message);
     } finally {
       if (abortRef.current === controller) setLoading(null);
@@ -126,7 +141,7 @@ export default function Generator({ note, outputs, setOutput, onNavigate }) {
         <div className="empty">
           <div className="empty-icon"><Icon name="sparkles" size={24} /></div>
           <h3>Choose a study tool</h3>
-          <p>Pick any card above — results stream in live and are kept while you switch tabs.</p>
+          <p>Pick any card above — results stream in live and are saved with your note.</p>
         </div>
       )}
     </div>

@@ -47,3 +47,6 @@ out/
 *.njsproj
 *.sln
 *.sw?
+
+# Local agent tool state
+.omc/

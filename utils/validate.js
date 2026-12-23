@@ -4,6 +4,7 @@ class HttpError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
+    this.expose = true; // message is written for the user, safe to show in production
   }
 }
 

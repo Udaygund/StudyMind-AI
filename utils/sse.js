@@ -32,10 +32,12 @@ const failSSE = (res, err) => {
     if (!res.writableEnded) res.end();
     return;
   }
+  // Only messages written for users are shown; callers log the rest.
+  const message = err?.expose ? err.message : 'Generation failed — try again';
   if (!res.headersSent) {
-    return res.status(err.status || 500).json({ message: err.message || 'Generation failed' });
+    return res.status(err?.status || 500).json({ message });
   }
-  endSSE(res, { error: err.message || 'Generation failed' });
+  endSSE(res, { error: message });
 };
 
 module.exports = { openSSE, sendSSE, endSSE, failSSE };
